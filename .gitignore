@@ -1,0 +1,10 @@
+node_modules/
+.next/
+next-env.d.ts
+out/
+target/
+.anchor/
+.env*
+!.env.example
+*.tsbuildinfo
+*-keypair.json

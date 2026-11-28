@@ -1,0 +1,14 @@
+[workspace]
+members = ["programs/centerp_escrow"]
+resolver = "2"
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1
+
+[profile.release.build-override]
+# Procedural macros and build scripts run on the host during compilation.
+opt-level = 0
+incremental = false
+codegen-units = 1
