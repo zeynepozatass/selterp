@@ -37,6 +37,17 @@ test("workspace backup is wallet-scoped, rejects foreign records and never overw
   assert.equal(destination.getItem(key), "existing data");
   const poisoned = { ...backup, records: { ...backup.records, [`selterp:erp:v1:${buyer}`]: "{}" } };
   assert.throws(() => restoreWorkspaceBackup(destination, wallet, JSON.stringify(poisoned)), /invalid record/);
+  const twoRecords = { ...backup, records: { ...backup.records, [`selterp:orders:v1:${wallet}:${"a".repeat(64)}`]: JSON.stringify({
+    id: "a".repeat(64), salt: "b".repeat(64), reference: "SO-1", customer: "Customer", description: "Order",
+    buyer: buyer.toBase58(), resolver: resolver.toBase58(), created: 1, deliveryDays: 7, reviewDays: 3,
+    lines: [{ description: "Service", quantity: 1, unitBaseUnits: "1000000" }],
+  }) } };
+  const failing = store();
+  const write = failing.setItem;
+  let writes = 0;
+  failing.setItem = (itemKey, value) => { if (++writes === 2) throw new Error("quota"); write(itemKey, value); };
+  assert.throws(() => restoreWorkspaceBackup(failing, wallet, JSON.stringify(twoRecords)), /rolled back/);
+  assert.equal(failing.length, 0);
 });
 
 test("live mode accepts the full devnet genesis and an executable program only", async () => {
