@@ -24,7 +24,7 @@ In `.env.local`, set `NEXT_PUBLIC_SELTERP_PROGRAM_ID` to your deployed program a
 
 Use Anchor CLI 0.31.1, Agave 2.1.x and Rust. On Windows, run the on-chain commands in WSL. Choose a dedicated Devnet deployment keypair. Solana’s deployer becomes the program upgrade authority, so retain the keypair securely. Get test SOL from the [Solana faucet](https://faucet.solana.com/) and check the balance before deploying. Use the compiled program size to estimate rent and allow extra SOL for fees.
 
-For a local Devnet-only deployment signer, `node scripts/prepare-deployer.mjs` creates `target/deploy/selterp-deployer-keypair.json` if absent and prints its public address. Fund that public address with Devnet SOL; never share or commit the keypair file. Back up both this signer and `target/deploy/centerp_escrow-keypair.json` securely before rebuilding on another machine. In WSL set `ANCHOR_WALLET` to the absolute WSL path of the selected deployment signer before invoking the script below.
+For a local Devnet-only deployment signer, `node scripts/prepare-deployer.mjs` creates `.keys/selterp-deployer-keypair.json` if absent and prints its public address. Fund that public address with Devnet SOL; never share or commit the keypair file. Back up both this signer and `target/deploy/centerp_escrow-keypair.json` securely before rebuilding on another machine. In WSL set `ANCHOR_WALLET` to the absolute WSL path of the selected deployment signer before invoking the script below.
 
 ```sh
 export ANCHOR_WALLET="$HOME/.config/solana/centerp-devnet.json"

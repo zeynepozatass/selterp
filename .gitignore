@@ -4,6 +4,7 @@ next-env.d.ts
 out/
 target/
 .anchor/
+.keys/
 .env*
 !.env.example
 *.tsbuildinfo

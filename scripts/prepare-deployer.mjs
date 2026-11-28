@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { Keypair } from "@solana/web3.js";
 
 // Devnet only: never overwrite the signer, print its secret, or commit it.
-const path = resolve("target/deploy/selterp-deployer-keypair.json");
+const path = resolve(".keys/selterp-deployer-keypair.json");
 mkdirSync(dirname(path), { recursive: true });
 if (!existsSync(path)) {
   const signer = Keypair.generate();

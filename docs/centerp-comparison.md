@@ -36,6 +36,6 @@ Wallet connection and browser-local ERP operations can be shown when Devnet RPC 
 - `npm test`: 11 client tests passed.
 - IDL/source compatibility check: passed.
 - `npm run build`: passed outside the sandbox after an initial sandbox filesystem permission error.
-- Devnet RPC: the program ID in `Anchor.toml` was not present on 2026-11-29. A new local deployment keypair was prepared under ignored `target/deploy/`; the public address is printed by `node scripts/prepare-deployer.mjs`. Never publish or delete that keypair. These results can change as deployment work proceeds.
+- Devnet RPC: the program ID in `Anchor.toml` was not present on 2026-11-29. A new local deployment keypair was prepared under ignored `.keys/`; the public address is printed by `node scripts/prepare-deployer.mjs`. Never publish or delete that keypair. These results can change as deployment work proceeds.
 - Local validator / Anchor and Devnet end-to-end tests: not run in this review. Ubuntu was reachable outside the sandbox, but `solana` and `anchor` were not available on its PATH. The frontend has no `.env.local` configuration.
 - A GitHub Actions workflow for frontend checks has been added locally. It has not yet run on GitHub.
