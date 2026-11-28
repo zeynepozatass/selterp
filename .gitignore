@@ -5,6 +5,7 @@ out/
 target/
 .anchor/
 .keys/
+.submission-work/
 .env*
 !.env.example
 *.tsbuildinfo
