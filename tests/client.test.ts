@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { balance, companyProfile, completeWork, dispatchOrder, mockBalance, mockQuote, newErp, receivePurchase, recordMockConversion, transferStock, walletAddress } from "../lib/erp";
+import { balance, companyProfile, completeWork, dispatchOrder, mockBalance, mockQuote, newErp, readErp, receivePurchase, recordMockConversion, transferStock, walletAddress } from "../lib/erp";
 import { matchesOrder, newOrder, orderAmount, orderDetails } from "../lib/orders";
 import { loadDueInvoices } from "../lib/escrow";
 import { makeWorkspaceBackup, restoreWorkspaceBackup } from "../lib/workspace-backup";
 import bs58 from "bs58";
-import { Keypair, PublicKey, SendTransactionError, SYSVAR_RENT_PUBKEY, type Connection } from "@solana/web3.js";
+import { Keypair, PublicKey, SendTransactionError, SYSVAR_RENT_PUBKEY, Transaction, type Connection } from "@solana/web3.js";
+import { AccountLayout, ACCOUNT_SIZE, TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import { payDirect } from "../lib/direct-payments";
+import { directJournal } from "../lib/journal";
 import { assertDevnetProgram, availableActions, buildAction, DAY, decodeInvoice, formatUsdc, hashDetails, invoiceAddress, loadActivityPage, loadInvoices, MINT, parseUsdc, prepareInvoice, readableTransactionError, vaultAddress, type Invoice } from "../lib/escrow";
 
 const program = Keypair.generate().publicKey;
@@ -15,6 +18,64 @@ const buyer = Keypair.generate().publicKey;
 const resolver = Keypair.generate().publicKey;
 const deadline = 2_000_000;
 const tag = (name: string) => createHash("sha256").update(name).digest().subarray(0, 8);
+
+test("a direct salary payment recovers a lost RPC response without signing or sending twice", async () => {
+  const payer = Keypair.generate();
+  const owner = payer.publicKey.toBase58();
+  const erp = newErp();
+  erp.records.default.employees.push({ id: "employee", name: "Example employee", position: "Operations", wallet: buyer.toBase58() });
+  erp.records.default.payroll.push({ id: "salary", employee: "employee", period: "2026-11", amount: "1000000", paid: false });
+  const storage = new Map([[`selterp:erp:v1:${owner}`, JSON.stringify(erp)]]);
+  const globals = {
+    navigator: { locks: { request: async (_name: string, callback: () => Promise<unknown>) => callback() } },
+    localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) },
+    window: new EventTarget(),
+  };
+  const saved = Object.entries(globals).map(([key, value]) => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    return { key, original };
+  });
+  try {
+    const data = Buffer.alloc(ACCOUNT_SIZE);
+    AccountLayout.encode({ mint: MINT, owner: payer.publicKey, amount: 2_000_000n, delegateOption: 0,
+      delegate: PublicKey.default, state: 1, isNativeOption: 0, isNative: 0n, delegatedAmount: 0n,
+      closeAuthorityOption: 0, closeAuthority: PublicKey.default }, data);
+    const broadcasts: { tx: Transaction; savedSignature?: string }[] = [];
+    let rpcRecovers = false;
+    const rpc = {
+      getGenesisHash: async () => "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+      getAccountInfo: async () => ({ owner: TOKEN_PROGRAM_ID, data }),
+      getLatestBlockhash: async () => ({ blockhash: program.toBase58(), lastValidBlockHeight: 500 }),
+      sendRawTransaction: async (bytes: Buffer) => {
+        broadcasts.push({ tx: Transaction.from(bytes), savedSignature: readErp(owner).records.default.payroll[0].payment?.signature });
+        throw new Error("RPC response lost");
+      },
+      getSignatureStatuses: async () => {
+        if (!rpcRecovers) throw new Error("RPC unavailable");
+        return { value: [{ confirmationStatus: "confirmed", err: null }] };
+      },
+    } as unknown as Connection;
+    const target = { kind: "salary", id: "salary" } as const;
+    await assert.rejects(payDirect(rpc, payer.publicKey, "default", target, async (tx) => { tx.sign(payer); return tx; }), /RPC unavailable/);
+    assert.equal(directJournal(readErp(owner).records.default).length, 0);
+    rpcRecovers = true;
+    assert.equal(await payDirect(rpc, payer.publicKey, "default", target, undefined), "confirmed");
+    assert.equal(broadcasts.length, 1);
+    const [{ tx, savedSignature }] = broadcasts;
+    assert.equal(tx.instructions[1].data.readBigUInt64LE(1), 1_000_000n);
+    assert.equal(savedSignature, bs58.encode(tx.signature!));
+    const operations = readErp(owner).records.default;
+    assert.equal(operations.payroll[0].paid, true);
+    assert.equal(directJournal(operations)[0].signature, operations.payroll[0].payment?.signature);
+    await assert.rejects(payDirect(rpc, payer.publicKey, "default", target, undefined), /already paid/);
+  } finally {
+    for (const { key, original } of saved) {
+      if (original) Object.defineProperty(globalThis, key, original);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});
 
 test("workspace backup is wallet-scoped, rejects foreign records and never overwrites existing data", () => {
   const store = (): Storage => {

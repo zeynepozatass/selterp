@@ -1,12 +1,21 @@
 import type { Connection, PublicKey } from "@solana/web3.js";
 import { assertDevnetProgram, loadInvoices, readPrivate } from "./escrow";
 import { listOrders, matchesOrder, orderInvoiceAddress, reconcileInvoice } from "./orders";
-import { defaultCompany } from "./erp";
+import { defaultCompany, type Operations } from "./erp";
 
 export type JournalEntry = {
   program: string; invoice: string; companyId: string; orderId?: string; reference: string;
   status: "Released" | "Refunded"; signature: string; time: number; recipient: string; received: string;
 };
+
+export function directJournal(operations: Operations) {
+  const purchases = operations.purchases.map((row) => ({ type: "Supplier payment", reference: row.reference, payment: row.payment }));
+  const salaries = operations.payroll.map((row) => ({ type: "Salary payment", reference: row.period, payment: row.payment }));
+  return [...purchases, ...salaries].flatMap(({ type, reference, payment }) => payment?.confirmedAt ? [{
+    type, reference, signature: payment.signature, time: payment.confirmedAt,
+    recipient: payment.recipient, amount: payment.amount,
+  }] : []);
+}
 export const journalChanged = "selterp:journal-changed";
 const prefix = (wallet: PublicKey) => `selterp:journal:v1:${wallet}:`;
 

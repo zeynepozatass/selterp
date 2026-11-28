@@ -2,15 +2,17 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { useWallet } from "@solana/wallet-adapter-react";
+import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { WorkspaceFrame } from "@/components/workspace-frame";
 import { PageBanner } from "@/components/page-banner";
 import { Button } from "@/components/ui/button";
 import { TransactionLink } from "@/components/ui/transaction-link";
 import { useJournal } from "@/components/journal-sync";
-import { parseUsdc, formatUsdc, invoiceHref } from "@/lib/escrow";
+import { directJournal } from "@/lib/journal";
+import { parseUsdc, formatUsdc, invoiceHref, readableTransactionError } from "@/lib/escrow";
 import { listOrders, newOrder, saveOrder } from "@/lib/orders";
 import { makeWorkspaceBackup, restoreWorkspaceBackup } from "@/lib/workspace-backup";
+import { payDirect, purchaseAmount, type Payable } from "@/lib/direct-payments";
 import {
   balance, companyProfile, completeWork, defaultCompany, dispatchOrder, erpChanged, findRecord,
   inventoryChange, mockBalance, mockQuote, moneyText, newErp, positiveStockLines, readErp, receivePurchase, recordMockConversion, required,
@@ -76,13 +78,15 @@ function RecordRow({ title, description, children }: { title: string; descriptio
 }
 
 export function ErpWorkspace() {
-  const { publicKey } = useWallet();
+  const { publicKey, signTransaction } = useWallet();
+  const { connection } = useConnection();
   const wallet = publicKey?.toBase58();
   const { state, error: storageError } = useErp(wallet);
   const [section, setSection] = useState<Section>("Overview");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [activePayment, setActivePayment] = useState<Payable | null>(null);
   const [formVersion, setFormVersion] = useState(0);
   const [editingContact, setEditingContact] = useState("");
   const company = state.companies.find(({ id }) => id === state.active)!;
@@ -115,6 +119,10 @@ export function ErpWorkspace() {
   const unshipped = sales.filter((order) => order.lines.some((line) => line.itemId) && !operations.dispatched.includes(order.id));
   const paidToMerchant = journal.reduce((sum, entry) => entry.status === "Released" ? sum + BigInt(entry.received) : sum, 0n);
   const refundedToBuyer = journal.reduce((sum, entry) => entry.status === "Refunded" ? sum + BigInt(entry.received) : sum, 0n);
+  const accounting = [
+    ...journal.map((entry) => ({ ...entry, type: `Invoice ${entry.status.toLowerCase()}`, amount: entry.received })),
+    ...directJournal(operations).map((entry) => ({ ...entry, invoice: undefined })),
+  ].sort((a, b) => b.time - a.time);
 
   async function run(edit: (erp: Erp, bank: Operations) => void, feedback: string, reset = true, onSaved?: () => void) {
     if (!wallet || busy) return;
@@ -132,6 +140,23 @@ export function ErpWorkspace() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The record could not be saved.");
     } finally { setBusy(false); }
+  }
+
+  async function pay(target: Payable) {
+    if (!publicKey || busy) return;
+    setBusy(true);
+    setActivePayment(target);
+    setError("");
+    setMessage("");
+    try {
+      const result = await payDirect(connection, publicKey, company.id, target, signTransaction);
+      setMessage(result === "confirmed" ? "Devnet USDC payment confirmed." : "Payment submitted. Use Check payment to look up its signature.");
+    } catch (cause) {
+      setError(readableTransactionError(cause));
+    } finally {
+      setActivePayment(null);
+      setBusy(false);
+    }
   }
 
   function submit(event: FormEvent<HTMLFormElement>, edit: (data: FormData, erp: Erp, bank: Operations) => void, feedback: string, onSaved?: () => void) {
@@ -161,6 +186,7 @@ export function ErpWorkspace() {
     </PageBanner>
     {(error || storageError) && <p className="inline-error" role="alert">{error || storageError}</p>}
     {message && <p className="order-feedback" role="status">{message}</p>}
+    {activePayment && <p className="order-feedback" role="status">Waiting for wallet signature or Devnet confirmation…</p>}
     {section === "Overview" && <>
       <form className="invoice-page-card erp-card" onSubmit={(event) => {
         event.preventDefault();
@@ -224,10 +250,10 @@ export function ErpWorkspace() {
           description={`${warehouseName(entry.warehouse)} · ${itemName(entry.item)} · ${new Date(entry.at).toLocaleString()}`}>
           <strong>{entry.quantity > 0 ? "+" : ""}{entry.quantity}</strong></RecordRow>)}
       </Register>
-      <Register title="Accounting journal" empty="Verified transfers from released and refunded invoices will appear here.">
-        {journal.map((entry) => <RecordRow key={entry.program + entry.invoice}
-          title={entry.reference} description={`${entry.status} · ${formatUsdc(BigInt(entry.received))} USDC · ${new Date(entry.time).toLocaleString()}`}>
-          <div className="erp-actions"><Link href={invoiceHref(entry.invoice)}>Invoice</Link>
+      <Register title="Accounting journal" empty="Confirmed invoice, supplier and salary payments will appear here.">
+        {accounting.map((entry) => <RecordRow key={entry.signature + entry.reference}
+          title={entry.reference} description={`${entry.type} · ${formatUsdc(BigInt(entry.amount))} USDC · ${new Date(entry.time).toLocaleString()} · ${entry.recipient}`}>
+          <div className="erp-actions">{entry.invoice && <Link href={invoiceHref(entry.invoice)}>Invoice</Link>}
             <TransactionLink signature={entry.signature} /></div>
         </RecordRow>)}
       </Register>
@@ -376,9 +402,17 @@ export function ErpWorkspace() {
         <div><Button disabled={busy || !inputsReady || !operations.contacts.some(({ role }) => role === "Supplier")}>Save purchase</Button></div>
       </form>
       <Register title="Purchase register" empty="No purchase orders. Register a supplier and stock items to start.">
-        {operations.purchases.map((order) => <RecordRow key={order.id} title={order.reference} description={`${display(operations.contacts, order.supplier)} · ${warehouseName(order.warehouse)} · ${formatUsdc(order.lines.reduce((sum, line) => sum + BigInt(line.price) * BigInt(line.quantity), 0n))} USDC · ${order.lines.map((line) => `${line.quantity} × ${itemName(line.item)}`).join(", ")}`}>
-          <Button variant="outline" disabled={order.received || busy} onClick={() => void run((_, bank) => receivePurchase(bank, order.id), "Purchase received.", false)}>
-            {order.received ? "Received" : "Receive stock"}</Button></RecordRow>)}
+        {operations.purchases.map((order) => <RecordRow key={order.id} title={order.reference} description={`${display(operations.contacts, order.supplier)} · ${warehouseName(order.warehouse)} · ${formatUsdc(purchaseAmount(order.lines))} USDC · ${order.lines.map((line) => `${line.quantity} × ${itemName(line.item)}`).join(", ")}`}>
+          <div className="erp-actions">
+            <Button variant="outline" disabled={order.received || busy} onClick={() => void run((_, bank) => receivePurchase(bank, order.id), "Purchase received.", false)}>
+              {order.received ? "Received" : "Receive stock"}</Button>
+            {order.payment?.confirmedAt ? <span>Paid</span> : <Button disabled={busy || (!signTransaction && !order.payment)}
+              aria-busy={activePayment?.kind === "supplier" && activePayment.id === order.id}
+              onClick={() => void pay({ kind: "supplier", id: order.id })}>
+              {activePayment?.kind === "supplier" && activePayment.id === order.id ? "Processing…" : order.payment ? "Check payment" : "Pay Supplier"}
+            </Button>}
+            {order.payment && <TransactionLink signature={order.payment.signature} />}
+          </div></RecordRow>)}
       </Register>
     </div>}
     {section === "Production" && <div className="erp-columns">
@@ -431,9 +465,19 @@ export function ErpWorkspace() {
       <Register title="Payroll register" empty="No salary liabilities recorded.">
         {operations.payroll.map((row) => <RecordRow key={row.id} title={display(operations.employees, row.employee)}
           description={`${row.period} · ${formatUsdc(BigInt(row.amount))} USDC · ${row.paid ? "Paid" : "Outstanding"}`}>
-          <Button variant="outline" disabled={busy || row.paid} onClick={() => void run((_, bank) => {
-            findRecord(bank.payroll, row.id, "payroll record").paid = true;
-          }, "External payment recorded.", false)}>{row.paid ? "Paid" : "Record external payment"}</Button></RecordRow>)}
+          <div className="erp-actions">
+            {!row.paid && <>
+              <Button disabled={busy || (!signTransaction && !row.payment)} aria-busy={activePayment?.kind === "salary" && activePayment.id === row.id}
+                onClick={() => void pay({ kind: "salary", id: row.id })}>
+                {activePayment?.kind === "salary" && activePayment.id === row.id ? "Processing…" : row.payment ? "Check payment" : "Pay Salary"}</Button>
+              <Button variant="outline" disabled={busy || !!row.payment} onClick={() => void run((_, bank) => {
+                const liability = findRecord(bank.payroll, row.id, "payroll record");
+                if (liability.payment) throw new Error("Check the on-chain payment before recording an external payment.");
+                liability.paid = true;
+              }, "External payment recorded.", false)}>Record external payment</Button>
+            </>}
+            {row.payment && <TransactionLink signature={row.payment.signature} />}
+          </div></RecordRow>)}
       </Register>
     </>}
     {section === "Conversion" && <div className="erp-columns">
