@@ -76,7 +76,9 @@ A pending direct payment can be checked from its original row with **Check payme
 
 ## Demo Video
 
-**Video URL:** Pending upload. [Open the 80-second recording script](docs/demo-video-script.md).
+[Watch or download the 65-second Selterp demo (MP4)](https://github.com/zeynepozatass/selterp/raw/refs/heads/main/docs/selterp-demo.mp4).
+
+The video uses Selterp’s interactive simulation to show order-to-invoice, escrow funding, delivery, release and an overdue refund.
 
 After uploading to YouTube or Loom, replace `VIDEO_URL` with the public watch URL and move the link or thumbnail below out of the code block:
 
