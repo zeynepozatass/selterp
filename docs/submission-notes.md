@@ -24,7 +24,7 @@ Upload the [project cover](selterp-cover.png) (1600 × 900). Use the [square log
 | --- | --- |
 | Repository | [github.com/zeynepozatass/selterp](https://github.com/zeynepozatass/selterp) |
 | Live website | Add the public Vercel production URL after deployment. [Deploy instructions](../README.md#deploy-the-frontend-on-vercel) |
-| Video | [Selterp product demo (65-second MP4)](https://github.com/zeynepozatass/selterp/raw/refs/heads/main/docs/selterp-demo.mp4) · Interactive simulation |
+| Video | [Selterp product demo (65-second MP4)](https://github.com/zeynepozatass/selterp/raw/refs/heads/main/public/selterp-demo.mp4) · Interactive simulation |
 | Transaction proof, if requested | Paste a confirmed Devnet Explorer URL from the journal. |
 
 ## 4. Team

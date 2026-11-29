@@ -76,7 +76,7 @@ A pending direct payment can be checked from its original row with **Check payme
 
 ## Demo Video
 
-[Watch or download the 65-second Selterp demo (MP4)](https://github.com/zeynepozatass/selterp/raw/refs/heads/main/docs/selterp-demo.mp4).
+[Watch or download the 65-second Selterp demo (MP4)](https://github.com/zeynepozatass/selterp/raw/refs/heads/main/public/selterp-demo.mp4).
 
 The video uses Selterp’s interactive simulation to show order-to-invoice, escrow funding, delivery, release and an overdue refund.
 
