@@ -2,6 +2,8 @@
 
 **USDC escrow and auditable payments for business orders on Solana.**
 
+[Live site](https://selterp.vercel.app/) · [Demo video](https://selterp.vercel.app/selterp-demo.mp4)
+
 Selterp connects a business order to the payment that settles it. A merchant issues an invoice from a sales order. The buyer funds a USDC vault, and the merchant records delivery. The buyer can then release the payment or open a dispute. Supplier and payroll records support direct SPL USDC transfers. Confirmed releases, refunds and direct payments appear in the same accounting journal with Solana Explorer links.
 
 ![Selterp project cover](docs/selterp-cover.png)
@@ -76,7 +78,7 @@ A pending direct payment can be checked from its original row with **Check payme
 
 ## Demo Video
 
-[Watch or download the 65-second Selterp demo (MP4)](https://github.com/zeynepozatass/selterp/raw/refs/heads/main/public/selterp-demo.mp4).
+[Watch the 65-second Selterp demo](https://selterp.vercel.app/selterp-demo.mp4) · [Download the MP4 from GitHub](https://github.com/zeynepozatass/selterp/raw/refs/heads/main/public/selterp-demo.mp4)
 
 The video uses Selterp’s interactive simulation to show order-to-invoice, escrow funding, delivery, release and an overdue refund.
 
