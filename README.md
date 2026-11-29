@@ -93,7 +93,7 @@ The linked thumbnail works on GitHub. To embed a player on a site that accepts i
 ## Deploy the frontend on Vercel
 
 1. Import [the Selterp GitHub repository](https://github.com/zeynepozatass/selterp) into a Vercel project with **Next.js** preset, the repository root, and Node.js 22.x.
-2. The included [`vercel.json`](vercel.json) uses `npm ci`, `npm run build` and the static `out` directory. Add `NEXT_PUBLIC_SOLANA_RPC_URL` and, once deployed, `NEXT_PUBLIC_SELTERP_PROGRAM_ID` to the Vercel environment.
+2. The included [`vercel.json`](vercel.json) runs `npm ci` and `npm run build`. Keep the **Output Directory** override off in **Settings → Build and Deployment** so Vercel can detect the Next.js static export. Add `NEXT_PUBLIC_SOLANA_RPC_URL` and, once deployed, `NEXT_PUBLIC_SELTERP_PROGRAM_ID` to the Vercel environment.
 3. Deploy or redeploy to bake the variables into the static build. Check the public homepage, `/demo/`, and `/dashboard/` in a signed-out window. Submit the production URL. [Vercel Next.js guide](https://vercel.com/docs/frameworks/full-stack/nextjs)
 
 ## Verification
